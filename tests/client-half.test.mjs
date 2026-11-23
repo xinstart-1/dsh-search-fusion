@@ -122,11 +122,11 @@ assert.match(source, /revealedKeys/, 'key visibility is held in React state')
 assert.match(source, /sf-key-toggle/, 'the reveal control has its own style hook')
 assert.match(source, /onMouseDown: \(e\) => e\.preventDefault\(\)/, 'clicking the eye must not steal focus mid-typing')
 assert.match(source, /eyeIcon/, 'the glyph is drawn in code, not by a font')
-// The two states must render DIFFERENT inputs. A single input whose `type` is
-// swapped keeps browser per-type state and looked like "nothing happened" in
-// practice, so the reveal shows a second, plain-text element instead.
-assert.match(source, /key: 'masked'/, 'the masked state has its own input element')
-assert.match(source, /key: 'plain'/, 'the revealed state has its own input element')
+// Exactly one input is mounted, but it is KEYED by visibility so React rebuilds
+// it: reusing one node keeps the browser's per-type state, which made revealing
+// look like a no-op. Two inputs were once rendered instead and sat side by side.
+assert.match(source, /key: isRevealed \? 'plain' : 'masked'/, 'the input is keyed by visibility')
+assert.match(source, /type: isRevealed \? 'text' : 'password'/, 'the input type follows visibility')
 ok('API key can be revealed with an eye button')
 
 // Guard: React hooks must all run before the component's early returns.
