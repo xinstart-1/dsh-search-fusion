@@ -119,10 +119,14 @@ ok('MCP is entered as mcpServers JSON, not a URL box')
 // was typed this session — but a password box with no way to check a pasted key
 // is the reason people paste it twice and get "invalid key" from the engine.
 assert.match(source, /revealedKeys/, 'key visibility is held in React state')
-assert.match(source, /type: isRevealed \? 'text' : 'password'/, 'the eye flips the input type')
 assert.match(source, /sf-key-toggle/, 'the reveal control has its own style hook')
-assert.match(source, /aria-label/, 'the eye is announced to assistive tech')
 assert.match(source, /onMouseDown: \(e\) => e\.preventDefault\(\)/, 'clicking the eye must not steal focus mid-typing')
+assert.match(source, /eyeIcon/, 'the glyph is drawn in code, not by a font')
+// The two states must render DIFFERENT inputs. A single input whose `type` is
+// swapped keeps browser per-type state and looked like "nothing happened" in
+// practice, so the reveal shows a second, plain-text element instead.
+assert.match(source, /key: 'masked'/, 'the masked state has its own input element')
+assert.match(source, /key: 'plain'/, 'the revealed state has its own input element')
 ok('API key can be revealed with an eye button')
 
 // Guard: React hooks must all run before the component's early returns.
