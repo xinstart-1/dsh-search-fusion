@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+### 修复
+
+- **HTTP 200 空响应体不再伪装成"没有结果"**。Bing 对数据中心 IP 限流时会返回 200 加一个零长度响应体。此前 `fetchText` 直接返回空串，解析器得到 0 条，provider 报 `all search backends failed (bing): no results` —— 而 `fusion` 策略只在**成功但结果不足**时才继续查下一个引擎，空体被当成了成功，备用引擎永远不会被调用。现在空体抛 `empty response body (HTTP 200)`，走正常的引擎失败 → fallback 路径。
+- **回退链去重**。`primary: bing, fallback: [bing]` 这种配置等于没有备用引擎：失败后重复问同一个引擎，一次故障就让整个搜索失败。`resolveConfig` 和 `buildChain` 两层都会去掉与主引擎重复、以及彼此重复的条目，状态工具和设置页显示的也就是实际运行的链路。
+
+实测：修复前 12 次搜索出现 1 次静默零结果（78ms，快得不正常）；修复后 15 次真实请求中 14 次正常、1 次空响应被正确识别为错误并触发 fallback。
+
 ## 0.2.0
 
 ### 新增

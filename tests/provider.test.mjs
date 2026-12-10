@@ -263,4 +263,49 @@ await test('prevents asking an engine for more than the configured maximum', asy
   assert.equal(parsed.sources.length, 3)
 })
 
+
+console.log('\nregressions: empty body and duplicate engines')
+
+await test('a 200 with an empty body escalates instead of failing', async () => {
+  // Regression: Bing answers 200 with a zero-length body when it throttles a
+  // datacenter IP. Returning '' parsed to 0 results, so the provider reported
+  // "all search backends failed (bing): no results" and never asked the
+  // fallback — an empty body looked like a successful thin answer.
+  const { fn, calls } = stubFetch({ 'bing.com': '', 'duckduckgo.com': ddgPage(4) })
+  const { provider } = makeProvider({
+    config: { strategy: 'fusion', primary: 'bing', fallback: ['ddg'], maxResults: 10, minResults: 5, proxyFetch: fn, cacheEnabled: false },
+  })
+  const result = await provider.search({ query: 'q', maxResults: 10 })
+  assert.equal(result.sources.length, 4, 'the fallback engine answers')
+  assert.deepEqual(hits(calls), ['bing', 'ddg'], 'bing was tried, then ddg')
+})
+
+await test('an empty body on every engine still fails loudly', async () => {
+  const { fn } = stubFetch({ 'bing.com': '', 'duckduckgo.com': '' })
+  const { provider } = makeProvider({
+    config: { strategy: 'fusion', primary: 'bing', fallback: ['ddg'], maxResults: 10, proxyFetch: fn, cacheEnabled: false },
+  })
+  await assert.rejects(
+    () => provider.search({ query: 'q', maxResults: 10 }),
+    (error) => {
+      assert.match(error.message, /all search backends failed/)
+      assert.match(error.message, /empty response body/, 'the real reason is reported')
+      return true
+    },
+  )
+})
+
+await test('a duplicate primary in the chain does not eat the real fallback', async () => {
+  // Regression: a saved chain of bing twice re-asked the engine that had just
+  // failed, so a single bing failure took the search down even though the user
+  // had configured another engine.
+  const { fn, calls } = stubFetch({ 'bing.com': new Error('boom'), 'duckduckgo.com': ddgPage(3) })
+  const { provider } = makeProvider({
+    config: { strategy: 'fusion', primary: 'bing', fallback: ['bing', 'ddg'], maxResults: 10, proxyFetch: fn, cacheEnabled: false },
+  })
+  const result = await provider.search({ query: 'q', maxResults: 10 })
+  assert.equal(result.sources.length, 3)
+  assert.deepEqual(hits(calls), ['bing', 'ddg'], 'bing is asked once, ddg once')
+})
+
 console.log(`\n${passed} checks passed${process.exitCode === 1 ? ' (with failures)' : ''}\n`)
