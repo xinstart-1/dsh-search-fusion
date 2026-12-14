@@ -69,8 +69,8 @@
     "check": "node --check lib/index.js && node --check lib/provider.js && node --check lib/backends.js && node --check lib/fusion.js && node --check lib/cache.js && node --check lib/proxy.js && node --check lib/routes.js && node --check lib/store.js && node --check lib/client.js && node tests/run-offline.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": ">=3.18.5 <4.0.0",
-    "@deepseek-ai/cordis": ">=4.0.5 <5.0.0",
+    "@deepseek-ai/schemastery": ">=3.18.5 <4.0.0-0",
+    "@deepseek-ai/cordis": "^4.0.5",
     "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.1 <0.4.0-0",
     "@deepseek-ai/dsh-settings": ">=0.2.1-rc.1 <0.4.0-0",
     "@deepseek-ai/dsh-tools": ">=0.2.1-rc.1 <0.4.0-0",

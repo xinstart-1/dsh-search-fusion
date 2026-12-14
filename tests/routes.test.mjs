@@ -92,7 +92,7 @@ console.log('\nGET /config')
   assert.deepEqual(resolveConfig({}).fallback, [])
   const proxied = resolveConfig({ proxy: ' http://127.0.0.1:7897 ', primary: 'ddg' })
   assert.equal(proxied.primary, 'ddg')
-  assert.deepEqual(proxied.fallback, ['ddg', 'searxng'])
+  assert.deepEqual(proxied.fallback, ['searxng'], 'the default fallback is restored with a proxy, deduped against the primary')
   ok('filters proxy-required engines and restores their defaults with a proxy')
 }
 
