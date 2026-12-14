@@ -114,7 +114,7 @@ dsh plugin --profile desktop add dsh-search-fusion
 
 ## 自定义搜索引擎（填地址 + Key 就行）
 
-内置引擎只有无需配置 Key 的 Bing、DuckDuckGo、DuckDuckGo Lite 和 SearXNG。AnySearch 是可添加引擎：粘贴 `https://api.anysearch.com/v1/search` 后会自动套用预设；在该卡片的 Key 输入框粘贴密钥，保存时它会作为 DSH 凭据存到 `ANYSEARCH_API_KEY`。
+内置引擎只有无需配置 Key 的 Bing、DuckDuckGo、DuckDuckGo Lite 和 SearXNG；后三者需要配置代理才会出现（见「代理」一节）。AnySearch 是可添加引擎：粘贴 `https://api.anysearch.com/v1/search` 后会自动套用预设；在该卡片的 Key 输入框粘贴密钥，保存时它会作为 DSH 凭据存到 `ANYSEARCH_API_KEY`。
 
 设置页里点 **「+ 添加引擎」**，然后：
 
@@ -242,7 +242,7 @@ MCP 服务器都是按 `mcpServers` 片段分发的，所以这一行是个 **JS
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `primary` | `bing` | 首选引擎 |
-| `fallback` | `["ddg","searxng"]` | 主引擎失败或结果不足时依次尝试 |
+| `fallback` | 未填代理：`[]`；填了代理：`["ddg","searxng"]` | 主引擎失败或结果不足时依次尝试 |
 | `strategy` | `fusion` | `sequential` / `fusion` / `always-fuse` |
 | `maxResults` | `10` | 最终保留的结果数 |
 | `minResults` | `5` | `fusion` 策略下，低于此数才继续查下一个引擎 |
@@ -256,7 +256,9 @@ MCP 服务器都是按 `mcpServers` 片段分发的，所以这一行是个 **JS
 
 ### 代理（中国大陆必读）
 
-DuckDuckGo 和 SextXNG 在本网络需要走代理才能访问；Bing 的 `cn.bing.com` 可直连。
+Bing 的 `cn.bing.com` 可直连；DuckDuckGo、DuckDuckGo Lite 和 SearXNG 在本网络需要走代理才能访问。
+
+**联动规则**：`proxy` 为空时，`ddg` / `ddg-lite` / `searxng` 视为不可用——不出现在 `search_fusion_status` 的 available engines、设置页的主引擎下拉与回退链提示里，也不会进入搜索链（不会白等一个必然超时的引擎）。设置了 `proxy` 后它们自动出现并可选用；保存时若仍引用它们却没填代理，服务端会返回 400 并说明原因。
 
 Node 的全局 `fetch` **不读取** `HTTP_PROXY` / `HTTPS_PROXY`，所以插件自带了一个最小代理客户端（`lib/proxy.js`，走 HTTP CONNECT 隧道）。配置：
 
@@ -266,7 +268,7 @@ search-fusion:
   proxy: "http://127.0.0.1:7897"
 ```
 
-留空则直连（适合有直接出网能力的环境）。
+留空则直连（适合有直接出网能力的环境），此时只有 `bing` 与自定义引擎可用。
 
 ## 工具
 
@@ -299,9 +301,10 @@ DuckDuckGo 的 HTML 端点如果在 URL **和** POST body 里都给 `q`，它不
 
 ## 兼容性
 
-- DSH `>=0.2.1-rc.1 <0.3.0-0`
+- DSH `>=0.2.1-rc.1 <0.4.0-0`（当前已在 0.3.0-rc.2 验证）
 - Node `^22.19.0 || >=24.0.0`
 - 宿主包均为 optional peer，无静态宿主依赖；schemastery 与 dsh-web 仅动态尝试加载，缺失时降级。
+- 0.3.0-rc.2 适配：配置路由显式要求已认证的本机请求；配置更新改由 Loader 的 `loader/volatile-update` 事件驱动；插件自带设置页时通过 `settings.configure({ auto: false })` 退出原生自动表单。`link:` / junction 安装也会从 profile 的 `node_modules` 解析 schemastery。
 
 ## License
 

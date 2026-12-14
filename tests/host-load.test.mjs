@@ -62,6 +62,48 @@ function fakeHost(profileContext) {
   }
 }
 
+// DSH 0.3.0-rc.2 shape: settings.register is gone. The service offers
+// configure() for the auto-page policy; Config fields are live references and
+// the Loader emits loader/volatile-update after mutating them in place.
+function modernHost(module, config) {
+  const providers = [], tools = [], warnings = [], configured = [], listeners = new Map(), disposed = [], effects = []
+  const fiber = { id: 'modern-plugin-fiber' }
+  const ctx = {
+    web: { registerSearchProvider(p) { providers.push(p) } },
+    credentials: { async resolve() { return { value: undefined } } },
+    logger: { warn(message) { warnings.push(message) }, info() {} },
+    fiber,
+    get() { return undefined },
+    on(event, fn) {
+      assert.equal(event, 'loader/volatile-update')
+      listeners.set(event, fn)
+      return () => listeners.delete(event)
+    },
+    inject(deps, cb) {
+      const scope = {
+        tools: { register(t) { tools.push(t); return () => disposed.push(t.name) } },
+        settings: {
+          configure(presentation, owner) {
+            assert.deepEqual(presentation, { auto: false })
+            assert.equal(owner, fiber)
+            configured.push(owner)
+            return () => disposed.push('settings-policy')
+          },
+        },
+        effect(fn) { const d = fn(); if (typeof d === 'function') effects.push(d); return d },
+      }
+      assert.ok(['tools', 'settings'].includes(deps[0]))
+      return cb(scope)
+    },
+  }
+  const teardown = module.apply(ctx, config)
+  return {
+    ctx, providers, tools, warnings, configured, disposed, listeners,
+    dispose() { for (const d of effects.splice(0)) d(); return teardown() },
+    emit(event, ...args) { return listeners.get(event)?.(...args) },
+  }
+}
+
 const host = fakeHost()
 assert.doesNotThrow(() => plugin.apply(host.ctx, {}))
 assert.equal(host.providers.length, 1)
@@ -80,9 +122,12 @@ const [status, switchTool] = host.tools
 assert.equal(switchTool.parameters.properties.fallback.items.type, 'string')
 assert.match(await status.execute(), /primary engine: bing/)
 assert.match(await status.execute(), /strategy: fusion/)
-assert.match(await switchTool.execute({ primary: 'ddg', fallback: ['bing'] }), /ddg/)
-assert.match(await status.execute(), /primary engine: ddg/)
-assert.match(await switchTool.execute(), /ddg/)
+assert.match(await status.execute(), /available engines: bing\n/, 'proxy-required engines stay out of the list')
+assert.match(await status.execute(), /proxy: \(not set\)/)
+await assert.rejects(switchTool.execute({ primary: 'ddg', fallback: ['bing'] }), /ddg.*proxy/)
+assert.match(await switchTool.execute({ primary: 'bing', fallback: [] }), /bing/)
+assert.match(await status.execute(), /primary engine: bing/)
+assert.match(await switchTool.execute(), /bing/)
 await assert.rejects(switchTool.execute({ primary: 'not-an-engine' }), /unknown engine/)
 await assert.rejects(switchTool.execute({ fallback: 'bing' }), /fallback must be an array/)
 host.cleanup()
@@ -172,10 +217,72 @@ try {
   assert.doesNotThrow(() => withSchema.apply(h.ctx, {}))
   assert.equal(h.settingsCalls, 1)
   h.changeSettings({ primary: 'ddg', strategy: 'sequential' })
-  assert.match(await h.tools[0].execute(), /primary engine: ddg/)
+  assert.match(await h.tools[0].execute(), /primary engine: bing/)
   assert.match(await h.tools[0].execute(), /strategy: sequential/)
 } finally { schemaHook.deregister() }
 console.log('  ok  optional settings.register/get/watch path (schema stub)')
+
+// Modern settings shape: configure({auto:false}) on the owning fiber, and the
+// Loader's in-place volatile references drive the live provider/tools without
+// any register() or watch() call.
+{
+  const schemaStub2 = 'data:text/javascript,' + encodeURIComponent(`
+    const schema = new Proxy(function () {}, { get: () => schema, apply: () => schema })
+    export default schema
+  `)
+  const modernSchemaHook = registerHooks({
+    resolve(specifier, context, next) {
+      return specifier === '@deepseek-ai/schemastery'
+        ? { url: schemaStub2, shortCircuit: true } : next(specifier, context)
+    },
+  })
+  try {
+    const modern = await import('../lib/index.js?modern-settings-test')
+    assert.notEqual(modern.Config, undefined, 'the schema stub makes Config available')
+    const ref = (value) => ({ get: () => value, set(next) { value = next } })
+    const values = {
+      primary: 'fresh',
+      fallback: ['bing'],
+      strategy: 'fusion',
+      customEngines: [{ id: 'fresh', preset: 'custom', url: 'https://fresh.example/search' }],
+    }
+    const live = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, ref(v)]))
+    const h = modernHost(modern, live)
+    assert.equal(h.warnings.join('\n').includes('schemastery unavailable'), false)
+    assert.deepEqual(h.configured, [h.ctx.fiber], 'native auto form is disabled for the custom page')
+    assert.equal(h.listeners.has('loader/volatile-update'), true)
+    assert.deepEqual(h.tools.map(t => t.name), ['search_fusion_status', 'search_fusion_switch'])
+    assert.match(await h.tools[0].execute(), /primary engine: fresh\n/)
+    assert.match(await h.tools[0].execute(), /fresh \(GET https:\/\/fresh\.example\/search, no key\)/)
+    assert.equal(ADAPTERS.has('fresh'), true)
+
+    // The Loader mutates the references in place, then emits the event.
+    live.primary.set('fresh2')
+    live.fallback.set(['fresh2'])
+    live.strategy.set('sequential')
+    live.customEngines.set([{ id: 'fresh2', preset: 'custom', url: 'https://fresh2.example/search' }])
+    h.emit('loader/volatile-update', [['primary']])
+    const report = await h.tools[0].execute()
+    assert.match(report, /primary engine: fresh2/)
+    assert.match(report, /fallback chain: fresh2/)
+    assert.match(report, /strategy: sequential/)
+    assert.equal(ADAPTERS.has('fresh'), false, 'the old engine is unregistered on live update')
+    assert.equal(ADAPTERS.has('fresh2'), true, 'the new engine is installed on live update')
+    // The provider reads the same `current`: available is always true.
+    assert.equal(h.providers[0].available(), true)
+
+    // No changed reference -> no work; an omitted field is not wiped.
+    const before = await h.tools[0].execute()
+    h.emit('loader/volatile-update', [])
+    assert.equal(await h.tools[0].execute(), before)
+
+    // Disposal removes the current registry and the Configure policy.
+    h.dispose()
+    assert.equal(ADAPTERS.has('fresh2'), false)
+    assert.ok(h.disposed.includes('settings-policy'))
+  } finally { modernSchemaHook.deregister() }
+  console.log('  ok  modern settings.configure + loader/volatile-update live updates')
+}
 
 {
   // What a restart looks like after something renamed the profile patch away
@@ -225,7 +332,7 @@ console.log('  ok  optional settings.register/get/watch path (schema stub)')
     ]),
   })
   assert.equal(resolved.primary, 'tavily', 'a volatile primary must be unwrapped, not defaulted to bing')
-  assert.deepEqual(resolved.fallback, ['bing', 'ddg'])
+  assert.deepEqual(resolved.fallback, ['bing'])
   assert.equal(resolved.maxResults, 10)
   assert.equal(resolved.cacheEnabled, true)
   assert.equal(resolved.customEngines.length, 1, 'volatile custom engines must survive')

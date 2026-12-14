@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
 
-import { registerConfigRoutes, ROUTE, SETTINGS_NS } from '../lib/routes.js'
+import { registerConfigRoutes, ROUTE, SETTINGS_NS, validatePatch } from '../lib/routes.js'
 import { resolveConfig } from '../lib/index.js'
 import { normalizeCustomEngines } from '../lib/backends.js'
 
@@ -60,6 +60,9 @@ async function boot({ settings, credentials, store, recovered } = {}) {
   assert.equal(routes.length, 1)
   const route = routes[0]
   assert.equal(route.path, `${ROUTE}/config`)
+  assert.equal(route.kind, 'exact')
+  assert.equal(route.auth, 'required', 'DSH >=0.2.2-rc.2 defaults to required; never weaken this secret-bearing route')
+  assert.equal(typeof route.handler, 'function')
 
   const server = http.createServer((req, res) => {
     Promise.resolve(route.handler(req, res)).catch((error) => {
@@ -83,13 +86,34 @@ async function boot({ settings, credentials, store, recovered } = {}) {
 console.log('\nGET /config')
 
 {
+  const direct = resolveConfig({ primary: 'ddg', fallback: ['ddg', 'searxng'] })
+  assert.equal(direct.primary, 'bing')
+  assert.deepEqual(direct.fallback, [])
+  assert.deepEqual(resolveConfig({}).fallback, [])
+  const proxied = resolveConfig({ proxy: ' http://127.0.0.1:7897 ', primary: 'ddg' })
+  assert.equal(proxied.primary, 'ddg')
+  assert.deepEqual(proxied.fallback, ['ddg', 'searxng'])
+  ok('filters proxy-required engines and restores their defaults with a proxy')
+}
+
+{
+  const plain = resolveConfig({})
+  assert.match(validatePatch({ primary: 'ddg' }, plain).errors.join('\n'), /需要代理/)
+  assert.equal(validatePatch({ proxy: 'http://127.0.0.1:7897', primary: 'ddg', fallback: ['searxng'] },
+    resolveConfig({ proxy: 'http://127.0.0.1:7897', primary: 'ddg', fallback: ['searxng'] })).errors.length, 0)
+  ok('rejects proxy-required engine patches until proxy is supplied')
+}
+
+{
   const app = await boot()
   const res = await fetch(`${app.base}${ROUTE}/config`)
   const body = await res.json()
   assert.equal(res.status, 200)
   assert.equal(body.ok, true)
   assert.equal(body.value.config.primary, 'bing')
-  assert.deepEqual(body.value.builtins, ['bing', 'ddg', 'ddg-lite', 'searxng'])
+  assert.deepEqual(body.value.builtins, ['bing'])
+  assert.deepEqual(body.value.proxyRequired, ['ddg', 'ddg-lite', 'searxng'])
+  assert.equal(body.value.proxyEnabled, false)
   assert.equal(body.value.builtins.includes('anysearch'), false)
   assert.ok(Array.isArray(body.value.config.customEngines))
   assert.ok(!('apiKey' in body.value.config), 'must never expose a secret')

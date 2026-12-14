@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
-  ADAPTERS, BACKEND_IDS, backendIds, isBackendId,
+  ADAPTERS, BACKEND_IDS, backendIds, isBackendId, usableBuiltinIds,
   createCustomAdapter, normalizeCustomEngines, installCustomEngines,
   ENGINE_PRESETS, inferEngineFromUrl, engineIdFromName,
 } from '../lib/backends.js'
@@ -25,6 +25,8 @@ const ok = (name) => { checks += 1; console.log('  ok  ' + name) }
 
 {
   assert.deepEqual(BACKEND_IDS, ['bing', 'ddg', 'ddg-lite', 'searxng'])
+  assert.deepEqual(usableBuiltinIds(''), ['bing'])
+  assert.deepEqual(usableBuiltinIds('  http://127.0.0.1:7897  '), BACKEND_IDS)
   const preset = ENGINE_PRESETS.find((item) => item.id === 'anysearch')
   assert.deepEqual(preset?.match, ['api.anysearch.com'])
   assert.equal(preset?.bodyTemplate, '{"query":"{query}","max_results":{maxResults}}')

@@ -111,6 +111,22 @@ await test('does not escalate on a thin answer (that is fusion behaviour)', asyn
   assert.deepEqual(hits(calls), ['bing'])
 })
 
+await test('skips proxy-required engines without proxyFetch', async () => {
+  const { fn, calls } = stubFetch({ 'bing.com': bingPage(5), 'duckduckgo.com': ddgPage(5) })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = fn
+  try {
+    const { provider } = makeProvider({
+      config: { strategy: 'sequential', primary: 'ddg', fallback: ['bing'], maxResults: 10, cacheEnabled: false },
+    })
+    const result = await provider.search({ query: 'q', maxResults: 10 })
+    assert.equal(result.sources.length, 5)
+    assert.deepEqual(hits(calls), ['bing'])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 console.log('\nstrategy: fusion (default)')
 
 await test('stops at the primary when the answer is rich enough', async () => {

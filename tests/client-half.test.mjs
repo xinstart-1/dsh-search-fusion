@@ -277,7 +277,7 @@ ok('renaming an engine keeps its automatic id unique')
   const start = source.indexOf('const freeAutoId =')
   assert.ok(start >= 0, 'freeAutoId found')
   const body = source.slice(start, source.indexOf('\n      }', start))
-  assert.match(body, /state\.data\.builtins\.includes\(derived\)/, 'built-in ids count as taken')
+  assert.match(body, /builtinIds\.includes\(derived\)/, 'every built-in id counts as taken')
   assert.match(body, /clash \? freeId\(derived, rows\) : derived/, 'a clash falls back to freeId')
   const derived = (source.match(/freeAutoId\(derived, rows, index\)/g) ?? []).length
   assert.ok(derived >= 3, `every automatic id path uses freeAutoId (found ${derived})`)

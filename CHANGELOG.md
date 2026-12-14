@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.3
+
+### 适配 DSH 0.3.0-rc.2
+
+- 兼容范围扩展到 `>=0.2.1-rc.1 <0.4.0-0`，新版本不再因旧 `engines.dsh` 上限拒绝加载。
+- 配置路由声明 `auth: 'required'`，继续要求已登录的本机会话并保留 loopback 校验。
+- 新版设置服务已移除 `settings.register`：改听 Loader 的 `loader/volatile-update`，把实际变化的字段同步到搜索链并重装自定义引擎；旧宿主继续走原 `register`/`watch` 分支。
+- 插件自带设置页时调用 `settings.configure({ auto: false }, ctx.fiber)`，避免宿主再生成一份重复的自动配置表单。
+- `link:` / junction 安装从 profile 的 `node_modules` 回退加载 schemastery，修复 Config 为 `undefined`、原生设置表单缺失的问题。
+
+## 0.2.2
+
+### 变更
+
+- **需要代理的引擎改为代理联动**：`ddg` / `ddg-lite` / `searxng` 只有在设置了 `proxy` 后才进入可用引擎列表，`proxy` 为空时不出现在状态工具、主引擎下拉与回退链提示里，也不会参与搜索链——避免每次搜索都白等一个必然超时的引擎。
+- 未配置代理时，默认 `fallback` 由 `["ddg","searxng"]` 改为 `[]`；配置代理后恢复原默认。
+- 保存校验同步：未填代理却把这三个引擎指定为主引擎/回退引擎会返回 400，并说明「需要代理」；`search_fusion_switch` 同样拒绝。
+- 设置页代理输入框提示随内容变化，保留名冲突检查仍覆盖全部内置引擎（包括当前隐藏的）。
+
 ## 0.2.1
 
 ### 新增
